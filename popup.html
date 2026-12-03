@@ -61,7 +61,7 @@
         </select>
       </div>
 
-      <details class="ai-voice-details" id="aiVoiceDetails">
+      <details class="ai-voice-details" id="aiVoiceDetails" open>
         <summary class="ai-voice-summary">
           <span>✦ Free Human AI Voice (Gemini TTS)</span>
           <span id="aiVoiceBadge" class="ai-badge">Optional</span>
@@ -74,6 +74,7 @@
           <div class="api-key-row">
             <input type="password" id="geminiApiKey" class="search-input" placeholder="Paste free AIza... key" autocomplete="off" spellcheck="false">
             <button type="button" id="saveKeyBtn" class="action-btn action-btn-play">Save</button>
+            <button type="button" id="testVoiceBtn" class="action-btn" title="Test Gemini AI Voice">Test</button>
           </div>
           <p id="aiKeyStatus" class="ai-key-status"></p>
         </div>

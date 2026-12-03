@@ -66,6 +66,7 @@
   const defaultVoice = document.getElementById('defaultVoice');
   const geminiApiKeyInput = document.getElementById('geminiApiKey');
   const saveKeyBtn = document.getElementById('saveKeyBtn');
+  const testVoiceBtn = document.getElementById('testVoiceBtn');
   const aiVoiceBadge = document.getElementById('aiVoiceBadge');
   const aiKeyStatus = document.getElementById('aiKeyStatus');
   const deckCount = document.getElementById('deckCount');
@@ -89,7 +90,8 @@
     sentences: [],
     currentLine: 0,
     token: 0,
-    gapTimer: null
+    gapTimer: null,
+    activeAudio: null
   };
 
   // =========================================================================
@@ -320,8 +322,74 @@
       syncSettingsUI();
       if (aiKeyStatus) {
         aiKeyStatus.textContent = key
-          ? 'Saved! Gemini AI voices are now active.'
+          ? 'Saved! Refresh open webpage tabs to use Gemini AI voices.'
           : 'API key cleared. Using free browser voices.';
+      }
+    });
+  }
+
+  function getSelectedGeminiVoice() {
+    const key = (settings.geminiApiKey || '').trim();
+    if (!key) return null;
+    if (settings.voiceURI && settings.voiceURI.startsWith('gemini:')) {
+      return settings.voiceURI.slice('gemini:'.length) || 'Kore';
+    }
+    if (!settings.voiceURI) {
+      return settings.geminiVoice || 'Kore';
+    }
+    return null;
+  }
+
+  function requestGeminiAudio(apiKey, text, voice) {
+    return new Promise((resolve, reject) => {
+      if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) {
+        reject(new Error('Extension runtime unavailable'));
+        return;
+      }
+      chrome.runtime.sendMessage(
+        { type: 'SR_GEMINI_TTS', apiKey, text, voice },
+        (resp) => {
+          if (chrome.runtime.lastError) {
+            reject(new Error(chrome.runtime.lastError.message));
+            return;
+          }
+          if (!resp || !resp.ok || !resp.base64) {
+            reject(new Error((resp && resp.error) || 'Gemini TTS failed'));
+            return;
+          }
+          const bin = atob(resp.base64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const blob = new Blob([bytes], { type: resp.mimeType || 'audio/wav' });
+          resolve(URL.createObjectURL(blob));
+        }
+      );
+    });
+  }
+
+  if (testVoiceBtn) {
+    testVoiceBtn.addEventListener('click', async () => {
+      const key = (geminiApiKeyInput && geminiApiKeyInput.value.trim()) || (settings.geminiApiKey || '').trim();
+      if (!key) {
+        if (aiKeyStatus) aiKeyStatus.textContent = 'Paste your free AIza... key first.';
+        return;
+      }
+      const voice = getSelectedGeminiVoice() || settings.geminiVoice || 'Kore';
+      testVoiceBtn.disabled = true;
+      testVoiceBtn.textContent = '…';
+      if (aiKeyStatus) aiKeyStatus.textContent = `Testing ${voice}…`;
+      try {
+        const blobUrl = await requestGeminiAudio(key, 'Hi! Your free Gemini AI voice is ready for studying.', voice);
+        const audio = new Audio(blobUrl);
+        audio.playbackRate = settings.rate || 1.0;
+        audio.onended = () => URL.revokeObjectURL(blobUrl);
+        await audio.play();
+        if (aiKeyStatus) aiKeyStatus.textContent = `Playing ${voice} (Gemini 3.8 Flash TTS)!`;
+      } catch (err) {
+        if (aiKeyStatus) aiKeyStatus.textContent = `Error: ${err.message}`;
+      } finally {
+        testVoiceBtn.disabled = false;
+        testVoiceBtn.textContent = 'Test';
       }
     });
   }
@@ -329,10 +397,26 @@
   // =========================================================================
   // Study Deck Replay Engine
   // =========================================================================
+  function stopReplayAudio() {
+    if (playback.activeAudio) {
+      try {
+        playback.activeAudio.onended = null;
+        playback.activeAudio.onerror = null;
+        playback.activeAudio.ontimeupdate = null;
+        playback.activeAudio.pause();
+        if (playback.activeAudio.src) URL.revokeObjectURL(playback.activeAudio.src);
+      } catch (_e) {
+        // Ignore
+      }
+      playback.activeAudio = null;
+    }
+  }
+
   function stopReplay(reRender = true) {
     playback.token += 1;
     clearTimeout(playback.gapTimer);
     playback.gapTimer = null;
+    stopReplayAudio();
     if (window.speechSynthesis) {
       try {
         window.speechSynthesis.cancel();
@@ -369,6 +453,7 @@
   function speakPopupLine(snippetId, sIdx) {
     const token = ++playback.token;
     clearTimeout(playback.gapTimer);
+    stopReplayAudio();
     if (window.speechSynthesis) window.speechSynthesis.cancel();
 
     const sent = playback.sentences[sIdx];
@@ -382,6 +467,59 @@
     playback.isPaused = false;
 
     highlightCardWord(snippetId, sIdx, sent.words.length ? 0 : -1);
+
+    const advanceLine = () => {
+      if (token !== playback.token) return;
+      if (sIdx < playback.sentences.length - 1) {
+        const gapMs = Math.round((Number(settings.pauseBetweenLines) || 0) * 1000);
+        if (gapMs > 0) {
+          playback.gapTimer = setTimeout(() => {
+            if (token === playback.token && !playback.isPaused) {
+              speakPopupLine(snippetId, sIdx + 1);
+            }
+          }, gapMs);
+        } else {
+          speakPopupLine(snippetId, sIdx + 1);
+        }
+      } else {
+        stopReplay(true);
+      }
+    };
+
+    const geminiVoice = getSelectedGeminiVoice();
+    if (geminiVoice && (settings.geminiApiKey || '').trim()) {
+      requestGeminiAudio(settings.geminiApiKey.trim(), sent.text, geminiVoice)
+        .then((blobUrl) => {
+          if (token !== playback.token) {
+            URL.revokeObjectURL(blobUrl);
+            return;
+          }
+          const audio = new Audio(blobUrl);
+          audio.playbackRate = settings.rate || 1.0;
+          playback.activeAudio = audio;
+          audio.ontimeupdate = () => {
+            if (token !== playback.token || playback.isPaused || !audio.duration || !sent.words.length) return;
+            const wIdx = Math.min(
+              sent.words.length - 1,
+              Math.floor((audio.currentTime / audio.duration) * sent.words.length)
+            );
+            highlightCardWord(snippetId, sIdx, wIdx);
+          };
+          audio.onended = () => {
+            stopReplayAudio();
+            advanceLine();
+          };
+          audio.onerror = () => {
+            stopReplayAudio();
+            stopReplay(true);
+          };
+          if (!playback.isPaused) audio.play().catch(() => stopReplay(true));
+        })
+        .catch(() => {
+          if (token === playback.token) stopReplay(true);
+        });
+      return;
+    }
 
     if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
       return;
@@ -403,23 +541,7 @@
       }
     };
 
-    utt.onend = () => {
-      if (token !== playback.token) return;
-      if (sIdx < playback.sentences.length - 1) {
-        const gapMs = Math.round((Number(settings.pauseBetweenLines) || 0) * 1000);
-        if (gapMs > 0) {
-          playback.gapTimer = setTimeout(() => {
-            if (token === playback.token && !playback.isPaused) {
-              speakPopupLine(snippetId, sIdx + 1);
-            }
-          }, gapMs);
-        } else {
-          speakPopupLine(snippetId, sIdx + 1);
-        }
-      } else {
-        stopReplay(true);
-      }
-    };
+    utt.onend = advanceLine;
 
     utt.onerror = (e) => {
       if (token !== playback.token) return;
@@ -436,7 +558,9 @@
         playback.isPlaying = false;
         playback.isPaused = true;
         clearTimeout(playback.gapTimer);
-        if (window.speechSynthesis && window.speechSynthesis.speaking) {
+        if (playback.activeAudio) {
+          playback.activeAudio.pause();
+        } else if (window.speechSynthesis && window.speechSynthesis.speaking) {
           window.speechSynthesis.pause();
         }
         renderDeck();
@@ -445,7 +569,9 @@
       if (playback.isPaused) {
         playback.isPlaying = true;
         playback.isPaused = false;
-        if (window.speechSynthesis && window.speechSynthesis.paused) {
+        if (playback.activeAudio) {
+          playback.activeAudio.play().catch(() => {});
+        } else if (window.speechSynthesis && window.speechSynthesis.paused) {
           window.speechSynthesis.resume();
         } else {
           speakPopupLine(item.id, playback.currentLine);
