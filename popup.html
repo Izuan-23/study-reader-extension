@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StudyRead — Settings &amp; Study Deck</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup-shell">
+    <header class="popup-header">
+      <div class="brand">
+        <img src="icons/icon48.png" alt="StudyRead" class="brand-icon">
+        <div>
+          <h1 class="brand-title">StudyRead</h1>
+          <p class="brand-sub">Highlight &amp; listen on any webpage</p>
+        </div>
+      </div>
+      <span class="shortcut-badge" title="Keyboard shortcut to read selected text">Alt + R</span>
+    </header>
+
+    <section class="card settings-card" aria-label="Playback Settings">
+      <div class="setting-row toggle-row">
+        <div class="setting-copy">
+          <label for="autoPlayToggle" class="setting-label">Auto-Play on Highlight</label>
+          <p class="setting-hint">Start reading the instant you release your mouse</p>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="autoPlayToggle">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="settings-grid">
+        <div class="field">
+          <label for="defaultSpeed" class="field-label">Default Speed</label>
+          <select id="defaultSpeed" class="select-input">
+            <option value="0.75">0.75x</option>
+            <option value="1">1.0x</option>
+            <option value="1.25">1.25x</option>
+            <option value="1.5">1.5x</option>
+            <option value="1.75">1.75x</option>
+            <option value="2">2.0x</option>
+            <option value="2.25">2.25x</option>
+            <option value="2.5">2.5x</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="defaultPause" class="field-label">
+            Pause Between Lines <span id="defaultPauseVal" class="accent-val">0.5s</span>
+          </label>
+          <input type="range" id="defaultPause" class="range-input" min="0" max="3" step="0.5" value="0.5">
+        </div>
+      </div>
+
+      <div class="field voice-field">
+        <label for="defaultVoice" class="field-label">Default Voice</label>
+        <select id="defaultVoice" class="select-input">
+          <option value="">Default System Voice</option>
+        </select>
+      </div>
+
+      <details class="ai-voice-details" id="aiVoiceDetails">
+        <summary class="ai-voice-summary">
+          <span>✦ Free Human AI Voice (Gemini TTS)</span>
+          <span id="aiVoiceBadge" class="ai-badge">Optional</span>
+        </summary>
+        <div class="ai-voice-body">
+          <p class="setting-hint">
+            For near-human studio voices at <strong>$0</strong>, get a free API key (no card required) from
+            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="inline-link">Google AI Studio</a>:
+          </p>
+          <div class="api-key-row">
+            <input type="password" id="geminiApiKey" class="search-input" placeholder="Paste free AIza... key" autocomplete="off" spellcheck="false">
+            <button type="button" id="saveKeyBtn" class="action-btn action-btn-play">Save</button>
+          </div>
+          <p id="aiKeyStatus" class="ai-key-status"></p>
+        </div>
+      </details>
+    </section>
+
+    <section class="deck-section" aria-label="Saved Study Snippets">
+      <div class="deck-header">
+        <div class="deck-title-group">
+          <h2 class="section-title">Saved Study Snippets</h2>
+          <span id="deckCount" class="count-pill">0</span>
+        </div>
+        <button type="button" id="clearAllBtn" class="text-danger-btn" hidden>Clear All</button>
+      </div>
+
+      <div id="searchWrap" class="search-wrap" hidden>
+        <input type="search" id="deckSearch" class="search-input" placeholder="Filter saved snippets…">
+      </div>
+
+      <div id="deckList" class="deck-list"></div>
+
+      <div id="emptyState" class="empty-state">
+        <div class="empty-icon" aria-hidden="true">☆</div>
+        <p class="empty-title">Your Study Deck is empty</p>
+        <p class="empty-desc">Highlight text on any webpage, click <strong>▶ Read</strong>, and hit <strong>☆ Save</strong> in the study bar to build your review deck.</p>
+      </div>
+    </section>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
